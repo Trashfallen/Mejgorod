@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"log"
 	"os"
 	"sync"
 )
@@ -42,7 +43,10 @@ type SettingsStore struct {
 func loadSettings(path string) *SettingsStore {
 	st := &SettingsStore{path: path, s: defaultSettings()}
 	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &st.s)
+		// поле не того типа: остальные поля читаются, это - по умолчанию; пишем в журнал
+		if err := json.Unmarshal(b, &st.s); err != nil {
+			log.Printf("настройки %s: %v", path, err)
+		}
 	}
 	switch st.s.TunStack {
 	case "mixed", "gvisor", "system":
@@ -78,15 +82,28 @@ func (st *SettingsStore) Get() Settings {
 	return st.s
 }
 
+// Update меняет копию и принимает ее только после записи на диск: не
+// записалось - в памяти остаются прежние настройки, как и на диске.
 func (st *SettingsStore) Update(fn func(*Settings)) (Settings, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	fn(&st.s)
-	return st.s, st.saveLocked()
+	cand := st.s
+	if b, err := json.Marshal(st.s); err == nil { // глубокая копия: срезы не общие с st.s
+		cand = Settings{}
+		_ = json.Unmarshal(b, &cand)
+	}
+	fn(&cand)
+	if err := st.write(cand); err != nil {
+		return st.s, err
+	}
+	st.s = cand
+	return st.s, nil
 }
 
-func (st *SettingsStore) saveLocked() error {
-	b, _ := json.MarshalIndent(st.s, "", "  ")
+func (st *SettingsStore) saveLocked() error { return st.write(st.s) }
+
+func (st *SettingsStore) write(s Settings) error {
+	b, _ := json.MarshalIndent(s, "", "  ")
 	tmp := st.path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
 		return err

@@ -29,3 +29,17 @@ func TestThemeSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsUpdateKeepsOldOnWriteError(t *testing.T) {
+	dir := t.TempDir()
+	st := loadSettings(filepath.Join(dir, "settings.json"))
+	before := st.Get()
+	// путь в несуществующей папке: запись не пройдет
+	st.path = filepath.Join(dir, "нет", "settings.json")
+	if _, err := st.Update(func(s *Settings) { s.ControllerPort = 1234 }); err == nil {
+		t.Fatal("запись в несуществующую папку прошла")
+	}
+	if st.Get().ControllerPort != before.ControllerPort {
+		t.Fatal("после неудачной записи в памяти новые настройки")
+	}
+}
