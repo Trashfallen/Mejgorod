@@ -1,63 +1,93 @@
 # Mejgorod
 
-[Русская версия](README.ru.md)
+[Русская версия](README.ru.md) | [Download for Windows x64](https://github.com/Trashfallen/Mejgorod/releases/latest) | [What's new in v0.2.10](https://github.com/Trashfallen/Mejgorod/releases/tag/v0.2.10)
 
-One-click Windows VPN client on the [mihomo](https://github.com/MetaCubeX/mihomo) core. Paste the same config you use in XKeen on your router, press the power button, and the whole PC goes through mihomo in TUN mode. Lives in the system tray.
+Mejgorod is a Windows VPN client built on [mihomo](https://github.com/MetaCubeX/mihomo). Choose a profile and server on the home screen, then press the power button. Your profile decides which sites and apps use the VPN and which connect directly.
 
-## Features
+## Quick start
 
-- **One button.** Connect and disconnect from the main screen or the tray icon. The main screen also has a server dropdown (with "Add server") and a profile dropdown.
-- **Profiles.** Several configs side by side: your own, "Everything through VPN", "Selective" and so on. A template becomes a profile when picked, then it is edited like your own. Profiles are managed on the Config tab.
-- **Router config as is.** The XKeen config is adapted for the PC on the fly. Your text is never rewritten.
-- **Templates.** The editor starts empty. The "Template" button loads a built-in config or any `.yaml` from the `templates` folder next to the exe.
-- **Servers.** Import VLESS, Hysteria 2 (including Salamander), Trojan, Shadowsocks, TUIC, AnyTLS, VMess and WireGuard. Paste one link per line or choose a WireGuard `.conf` file. The first imported server is selected automatically. The gear button opens the server parameters in YAML (SNI, fingerprint, flow, transport...), checked by the core before saving.
-- **Subscriptions.** Paste a subscription link in the same import dialog and the app fetches it - base64 or plain text lists of links, or a raw mihomo/clash config with a `proxies:` block. Found servers show as a checklist (everything checked by default) so you pick which ones to keep.
-- **Groups board.** Two columns, "Via VPN" and "Direct". Drag a service (YouTube, Discord, ...) between them or click it to pick a specific server. Works with the VPN off too: the choice is applied on connect.
-- **Your own sites and apps.** The "+" button in a column adds a site or a program. For a site, its domains are looked up in the MetaCubeX geosite/geoip lists (instagram.com -> 74 domains, auto-updated). For a program, all its traffic goes the chosen way (`PROCESS-NAME`).
-- **Logs and checks.** Search, filter, copy individual entries and export visible rows to `.log` or `.txt`. The diagnostic ZIP includes the current buffer (up to 3000 entries) and a summary without configuration files. Check addresses and application names before sharing. Automatic logging to `data/logs` defaults to 7 days and 20 MB total. Change both limits under Logs -> Autosave. Clearing the view keeps saved files. The config is validated by the core before start, and errors jump to the line in the editor.
-- **Works next to a work VPN.** Coexists with Citrix Secure Access and CryptoPro NGate (see below).
-- **Updates.** On start the app checks the releases of this repository. "Update" downloads the new exe, swaps it and restarts without a UAC prompt, the window stays open.
-- **Light.** While the window is hidden, it barely polls. The config is re-read only when it changes, and the connection list is fetched from the core only while someone is looking.
-- **Portable.** Everything is stored next to the exe. The mihomo core is downloaded from the official releases on the first connect.
+1. Download [Mejgorod-0.2.10.zip](https://github.com/Trashfallen/Mejgorod/releases/download/v0.2.10/Mejgorod-0.2.10.zip) and extract the entire `Mejgorod` folder. The archive includes the core and a short guide.
+2. Run `Mejgorod.exe` on Windows 10 or 11 x64. Accept the administrator prompt so the app can create the TUN network interface.
+3. On the home screen, open the profile list and choose a profile under "Новый из шаблона" (New from template). If you already have a mihomo or XKeen configuration, paste it into "Конфиг" (Config) and click "Сохранить" (Save).
+4. If the profile has no servers, open "Серверы" -> "Импорт серверов" (Servers -> Import servers) and [add your servers](#importing-servers). The built-in templates contain no servers.
+5. On first import, Mejgorod selects the first server. Check the selection on the home screen and press the power button. You can also connect and disconnect from the system tray.
 
-## Requirements
+Closing the window keeps the VPN running and reduces background polling. To quit, choose "Настройки" -> "Выйти" (Settings -> Quit) or use the tray menu.
 
-- Windows 10 or 11, x64.
-- Administrator rights: TUN cannot be created without them. The app asks for elevation on start.
+**Updating.** If you already use Mejgorod, click "Обновить" (Update). The app downloads `Mejgorod.exe`, verifies its signature using `Mejgorod.exe.sig` and restarts. You can turn off startup update checks in Settings. Use "Обновить ядро" (Update core) to update mihomo separately.
 
-## Getting started
+## Importing servers
 
-1. Build the app (see [Building](#building)) or take `Mejgorod.exe` from the Releases page, if there is one.
-2. Put `Mejgorod.exe` in a folder of its own (for example `C:\Program Files\Mejgorod`) and run it. Data is kept in `data` next to the exe. The app locks its folder against writes without admin rights, otherwise any process could replace the exe or the core. Autostart can only be turned on from such a folder.
-3. On the "Config" tab, paste your config or load a template.
-4. If the config has no servers, import links, YAML, a WireGuard file or a mixed subscription on the "Servers" tab. Subscription refreshes replace manual edits to server parameters.
-5. Press the power button.
+Open "Серверы" -> "Импорт серверов" -> "Ссылки и файлы" (Links and files). Paste one link per line or a YAML proxy block. A single list can contain multiple protocols. Click "Импортировать" (Import).
 
-Closing the window hides the app to the tray and keeps the VPN running. To quit, use the tray menu or "Settings" -> "Quit".
+| Protocol | Accepted formats |
+| --- | --- |
+| VLESS | `vless://`, including TLS and REALITY |
+| Hysteria 2 | `hy2://` or `hysteria2://`, including Salamander and port hopping |
+| Trojan | `trojan://` |
+| Shadowsocks | `ss://`, including SIP002 and legacy Base64 links |
+| TUIC | `tuic://` with a v4 token or a v5 UUID and password |
+| AnyTLS | `anytls://` |
+| VMess | `vmess://` with a URI or Base64-encoded JSON |
+| WireGuard | `wg://`, `wireguard://`, a `.conf` file or its contents |
 
-## Templates
+Each server card shows the protocol, transport and address. Click the gear to edit the YAML. If installed, the core validates your changes before saving. Saving a manual edit replaces the original link with YAML. Edit servers defined in the profile itself on the Config tab.
 
-- **Selective VPN** (built in): blocked services and per-service groups go through the VPN, everything else is `MATCH,DIRECT`.
-- **Everything through VPN, Russian sites direct** (built in): a single PROXY group, `MATCH,PROXY`.
-- Any `.yaml` from the `templates` folder next to the exe.
+### Subscriptions
 
-The templates contain no servers. Keep personal configs with UUIDs in `templates`, not in the exe, and do not share that folder.
+1. Open "Импорт серверов" -> "Подписка" (Subscription), paste the URL and click "Найти серверы" (Find servers).
+2. Clear the checkboxes for servers you want to skip and click "Импортировать выбранное" (Import selected).
 
-## What happens to the config
+Mejgorod accepts plain text or Base64 link lists and mihomo/Clash configurations with a `proxies:` block. It refreshes subscriptions at startup. Click "Обновить" next to a subscription to refresh it manually. If the download fails, the previous servers stay available.
 
-The config of the active profile is stored as pasted (`data\profiles\<name>.yaml`). Before starting the core, the app builds a PC version of it (`data\home\config.yaml`):
+**A subscription refresh replaces manual edits with the provider's settings.** To keep a custom version, import the server link separately under Links and files.
 
-- router-only settings are commented out: `redir-port`, `tproxy-port`, `routing-mark`, `interface-name`;
-- `allow-lan: false`, `external-controller: 127.0.0.1:<port>`;
-- `find-process-mode: off` becomes `strict`, so `PROCESS-NAME` rules work;
-- `listen` is removed from `dns`, a `tun` block is added;
-- if the PC has no IPv6, `ipv6: false` is set;
-- server addresses are excluded from TUN (`route-exclude-address`);
-- servers from the "Servers" tab are added as the inline proxy provider `mihomodesk`, so groups with `include-all: true` see them.
+### WireGuard
 
-Removed lines are commented out, not deleted, so line numbers in core errors match the editor.
+Under Links and files, click "WireGuard .conf", select a file up to 1 MB and click "Импортировать".
 
-Sites and programs added with "+" are written into the config itself, so the same config works on the router too:
+- `[Interface]` requires `PrivateKey` and `Address`. Supply up to one IPv4 and one IPv6 address. Use only IP addresses in `DNS`.
+- Each `[Peer]` requires `PublicKey`, `Endpoint` and `AllowedIPs`. If you set `PersistentKeepalive`, use the same value for every peer.
+- The importer skips wg-quick commands and system routes. Profile rules determine which traffic uses the VPN.
+
+## Profiles and routing
+
+| Built-in template | Traffic sent through the VPN |
+| --- | --- |
+| Selective VPN | Selected service groups. Other traffic goes directly (`MATCH,DIRECT`) |
+| VPN with Russian destinations routed directly | Defaults to `PROXY`. Russian sites, Russian IP addresses and IP lookup services go directly. Individual services have their own rules |
+| VPN without exceptions | All traffic through the `PROXY` group (`MATCH,PROXY`) |
+
+Place your own `.yaml` templates in the `templates` folder next to the executable. Choosing a template on the home screen creates a separate profile. The "Шаблон" (Template) button on the Config tab replaces the text in the current editor.
+
+On the "Шаблоны" (Templates) tab, drag services between "Через VPN" (Via VPN) and "Напрямую" (Direct). Click a group to select a specific server. Use "+" to add a site or program. Mejgorod looks up MetaCubeX domain lists for sites and creates `PROCESS-NAME` rules for apps. You can set routes before connecting. To check a profile, choose "Конфиг" -> "Проверить" (Check). If the core reports a line number, click "Перейти к строке" (Go to line).
+
+## Logs and diagnostics
+
+| Task | On the "Логи" (Logs) tab |
+| --- | --- |
+| Find an error | Select a level and enter a search term. Common errors include troubleshooting hints in Russian |
+| Copy an entry | Hover over a row and click the copy icon. "Копировать" (Copy) copies all rows matching the filters |
+| Save matching entries | Select `.log` or `.txt` and click "Сохранить логи" (Save logs). The search and level filters apply |
+| Create a report | Click "Диагностика ZIP" (Diagnostics ZIP). The archive includes up to 3,000 recent entries from the current log, regardless of filters, and an app and core summary |
+| Manage files | Open "Автосохранение" (Autosave). Logging to `data/logs` is on by default, with a 7-day retention period and a 20 MB limit across all files |
+
+Mejgorod removes older files when either limit is reached. Lower limits take effect immediately. "Очистить" (Clear) clears the current log and leaves saved files on disk.
+
+**Before sharing a report**, check IP addresses, domains and application names. Mejgorod masks passwords, keys and links it recognizes. The ZIP excludes configuration and settings files.
+
+## Data and configuration
+
+Mejgorod stores its data in `data` next to the executable. Keep `data` and `templates` private because they can contain keys and subscription URLs. Starting with Windows requires a dedicated folder that the app can protect from writes by non-administrators.
+
+The original profile lives in `data\profiles\<name>.yaml`. When starting the core, Mejgorod creates a runtime copy in `data\home\config.yaml`.
+
+- It comments out `redir-port`, `tproxy-port`, `routing-mark` and `interface-name` to preserve line numbers for editor errors.
+- It sets `allow-lan: false` and `external-controller: 127.0.0.1:<port>`. It changes `find-process-mode: off` to `strict` for `PROCESS-NAME` rules.
+- It removes `listen` from `dns`, adds `tun` and disables IPv6 when the PC has no IPv6 connectivity.
+- It excludes server addresses from TUN via `route-exclude-address`. Imported servers appear in the inline provider `mihomodesk`, which groups can use with `include-all: true`.
+
+Routes added with "+" go at the top of the profile's own `rules` section. They take precedence over other rules. If you move the configuration to a router, remember that `PROCESS-NAME` rules depend on access to process names.
 
 ```yaml
 rules:
@@ -67,35 +97,32 @@ rules:
   # Mejgorod: конец
 ```
 
-The section goes first in `rules`, so an explicit choice wins over the other rules. Lists found for sites go into a similar section at the end of `rule-providers`. Do not edit lines between the markers by hand: the Groups tab rewrites them.
+Domain lists go at the end of `rule-providers`. Edit these sections through the UI because the app rewrites the blocks between the markers.
 
-## Next to Citrix Secure Access and CryptoPro NGate
+## Using a work VPN alongside Mejgorod
 
-Citrix intercepts outgoing packets, puts "foreign" ones back into the Windows stack and resets connections it does not like. A regular TUN with a default route cannot live with it. The core catches its own connections (thousands of `reject loopback`, the PC slows down), and Citrix routes its own gateway through TUN and breaks itself.
+When Mejgorod detects Citrix Secure Access or CryptoPro NGate, the automatic routing mode under "Настройки" -> "TUN" -> "Маршруты" -> "Авто" switches to selective routing.
 
-While Citrix is connected, the "Auto" route mode (Settings -> TUN -> Routes) switches to compatibility mode:
+- TUN receives `fake-ip` destinations and subnets from `no-resolve` rules routed through the VPN.
+- The work VPN's DNS resolves its internal domains. Its gateway and the server addresses bypass TUN.
+- Mejgorod uses the `gvisor` stack for compatibility and reconnects when the work VPN connects or disconnects.
 
-- DNS gives apps fake-ip addresses. Only those go to TUN, plus subnets from `no-resolve` rules that lead to the VPN (for example, OVH for game servers, Telegram, Meta). Everything else, including the core's own connections, bypasses TUN;
-- Citrix internal domains (the DNS search list) get real addresses from the Citrix DNS;
-- the Citrix gateway and the servers are excluded from TUN;
-- the TUN stack is forced to gvisor, because Citrix resets packets of the system and mixed stacks.
-
-CryptoPro NGate is handled the same way (it is recognized by the name of its network adapter). If another work VPN is not recognized, type part of its adapter name (as shown in "Network connections") in Settings -> TUN -> "Work VPN: adapter name", and the app treats it the same way.
-
-If Citrix or NGate connects or disconnects while the VPN is on, the app reconnects by itself. If a routing loop still happens, the VPN turns off within a few seconds, and core log output is capped at 100 lines per second.
-
-## Tech stack
-
-- **Go** - the app: config adaptation, core control, updates, tray ([fyne.io/systray](https://github.com/fyne-io/systray)), YAML via [yaml.v3](https://github.com/go-yaml/yaml).
-- **[mihomo](https://github.com/MetaCubeX/mihomo)** - the proxy core in TUN mode, downloaded from its official releases.
-- **Edge in app mode** - the window; the UI is HTML/JS served by the app on `127.0.0.1`.
-- **[zashboard](https://github.com/Zephyruso/zashboard)** - the web dashboard added to the config.
+If another VPN goes undetected, enter part of its adapter name in "Рабочий VPN: имя адаптера" (Work VPN adapter name). Mejgorod disconnects if it detects a routing loop. Core log output is limited to 100 lines per second.
 
 ## Building
 
-Requires Go 1.25+.
+Use Go 1.25.5 or later on Windows x64. Run these commands in PowerShell from the repository root.
 
-```
-build.cmd        # dist\Mejgorod.exe
+```powershell
+.\build.cmd
 go test ./...
 ```
+
+The build produces `dist\Mejgorod.exe`. If the core is missing, the app downloads it on the first connection. To validate imported proxies against a local core without connecting to any servers, set the path and run the integration test.
+
+```powershell
+$env:MEJGOROD_TEST_CORE = (Resolve-Path .\dist\data\core\mihomo.exe).Path
+go test -run TestMixedMihomo -count=1 .
+```
+
+The app uses [fyne.io/systray](https://github.com/fyne-io/systray) for the tray and [yaml.v3](https://github.com/go-yaml/yaml) for YAML. Microsoft Edge opens the UI in app mode on `127.0.0.1`. The [zashboard](https://github.com/Zephyruso/zashboard) dashboard provides access to the core.
