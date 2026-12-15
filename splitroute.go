@@ -63,10 +63,8 @@ type cfgDoc struct {
 	} `yaml:"proxy-groups"`
 	RuleProviders map[string]cfgRuleProvider `yaml:"rule-providers"`
 	Rules         []string                   `yaml:"rules"`
-	Proxies       []struct {
-		Server string `yaml:"server"`
-	} `yaml:"proxies"`
-	DNS struct {
+	Proxies       []proxyEndpoint            `yaml:"proxies"`
+	DNS           struct {
 		FakeIPRange string `yaml:"fake-ip-range"`
 	} `yaml:"dns"`
 }
@@ -264,25 +262,35 @@ func readIPSet(coreExe, home string, p cfgRuleProvider) ([]string, error) {
 	return out, nil
 }
 
-var serverRe = regexp.MustCompile(`(?:^|[{,\s])server:\s*['"]?([^'",}\s]+)`)
+type proxyEndpoint struct {
+	Server string `yaml:"server"`
+	Peers  []struct {
+		Server string `yaml:"server"`
+	} `yaml:"peers"`
+}
 
-// serverIPs - адреса серверов из конфига и вкладки «Серверы»: к ним ядро
-// подключается само, в TUN их пускать нельзя.
+// Исключаем из TUN и адреса всех узлов WireGuard.
 func serverIPs(doc *cfgDoc, servers []Server) []string {
 	var hosts []string
-	if doc != nil {
-		for _, p := range doc.Proxies {
+	collect := func(proxies []proxyEndpoint) {
+		for _, p := range proxies {
 			hosts = append(hosts, p.Server)
+			for _, peer := range p.Peers {
+				hosts = append(hosts, peer.Server)
+			}
 		}
+	}
+	if doc != nil {
+		collect(doc.Proxies)
 	}
 	for _, s := range servers {
 		if s.Link != "" {
-			// сервер по ссылке vless:// или из подписки: YAML у него пуст
-			if h := s.info().Host; h != "" {
-				hosts = append(hosts, h)
-			}
-		} else if m := serverRe.FindStringSubmatch(s.YAML); m != nil {
-			hosts = append(hosts, m[1])
+			hosts = append(hosts, s.info().Host)
+			continue
+		}
+		var proxies []proxyEndpoint
+		if yaml.Unmarshal([]byte(s.YAML), &proxies) == nil {
+			collect(proxies)
 		}
 	}
 	return resolveAll(hosts)
@@ -302,7 +310,9 @@ func resolveAll(hosts []string) []string {
 			continue
 		}
 		if ip, err := netip.ParseAddr(h); err == nil {
+			mu.Lock()
 			out[netip.PrefixFrom(ip, ip.BitLen()).String()] = true
+			mu.Unlock()
 			continue
 		}
 		wg.Add(1)

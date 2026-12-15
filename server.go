@@ -61,6 +61,9 @@ func (a *App) startServer() error {
 	mux.HandleFunc("POST /api/config/check", a.auth(a.hCheckConfig))
 	mux.HandleFunc("POST /api/config/preview", a.auth(a.hPreviewConfig))
 	mux.HandleFunc("GET /api/logs", a.auth(a.hLogs))
+	mux.HandleFunc("GET /api/logs/options", a.auth(a.hLogOptions))
+	mux.HandleFunc("PUT /api/logs/options", a.auth(a.hLogOptions))
+	mux.HandleFunc("POST /api/logs/export", a.auth(a.hLogExport))
 	mux.HandleFunc("POST /api/logs/clear", a.auth(a.hLogsClear))
 	mux.HandleFunc("GET /api/settings", a.auth(a.hGetSettings))
 	mux.HandleFunc("PUT /api/settings", a.auth(a.hPutSettings))
@@ -247,7 +250,7 @@ func (a *App) checkConfig(ctx context.Context, text string) checkResult {
 		res.Output = "Конфиг в порядке"
 	}
 	if res.OK && ad.NoServers {
-		res.Output = "Конфиг в порядке, но серверов нет: добавьте ссылку vless:// на вкладке «Серверы»"
+		res.Output = "Конфиг в порядке, но серверов нет: добавьте сервер на вкладке «Серверы»"
 	}
 	return res
 }
@@ -326,7 +329,7 @@ func (a *App) hPreviewConfig(w http.ResponseWriter, r *http.Request) {
 func (a *App) hLogs(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	lines, last := a.logs.After(after)
-	writeJSON(w, 200, map[string]any{"lines": lines, "last": last})
+	writeJSON(w, 200, map[string]any{"lines": lines, "last": last, "problem": a.logs.fileProblem()})
 }
 
 func (a *App) hLogsClear(w http.ResponseWriter, r *http.Request) {

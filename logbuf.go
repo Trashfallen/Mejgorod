@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,6 +9,8 @@ import (
 )
 
 type LogLine struct {
+	Date  string `json:"date"`
+	Hint  string `json:"hint,omitempty"`
 	Seq   int64  `json:"seq"`
 	Time  string `json:"time"`
 	Level string `json:"level"` // debug | info | warning | error
@@ -19,6 +20,7 @@ type LogLine struct {
 
 // LogBuf - кольцевой буфер логов ядра и программы для вкладки «Логи».
 type LogBuf struct {
+	disk  *logFiles
 	mu    sync.Mutex
 	lines []LogLine
 	seq   int64
@@ -28,15 +30,23 @@ type LogBuf struct {
 func newLogBuf(max int) *LogBuf { return &LogBuf{max: max} }
 
 func (b *LogBuf) Add(src, level, msg string) {
+	msg = redactLog(msg)
+	var hint string
+	if level == "warning" || level == "error" || level == "fatal" {
+		hint = logHint(msg)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	now := time.Now()
 	b.seq++
-	b.lines = append(b.lines, LogLine{b.seq, time.Now().Format("15:04:05"), level, src, msg})
+	line := LogLine{Seq: b.seq, Date: now.Format("2006-01-02"), Time: now.Format("15:04:05"), Level: level, Src: src, Msg: msg, Hint: hint}
+	b.lines = append(b.lines, line)
 	if len(b.lines) > b.max {
-		b.lines = append([]LogLine(nil), b.lines[len(b.lines)-b.max:]...)
+		b.lines[0] = LogLine{}
+		b.lines = b.lines[1:]
 	}
-	if src == "app" {
-		log.Printf("[%s] %s", level, msg)
+	if b.disk != nil {
+		b.disk.append(now, line)
 	}
 }
 

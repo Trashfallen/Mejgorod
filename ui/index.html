@@ -110,15 +110,15 @@
             <svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>Пинг
           </button>
           <button class="btn primary" id="srvAdd">
-            <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Импорт из ссылки vless
+            <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Импорт серверов
           </button>
         </div>
       </header>
       <div class="srv-list" id="srvList"></div>
       <div class="srv-empty card" id="srvEmpty" hidden>
         <b>Серверов пока нет</b>
-        <span>Скопируйте ссылку <code>vless://...</code> из панели сервера (3x-ui, Remnawave) или от провайдера и нажмите «Импорт». Первый импортированный сервер выберется сам.</span>
-        <button class="btn primary" id="srvEmptyAdd">Импорт из ссылки vless</button>
+        <span>Добавьте ссылки серверов, подписку или файл WireGuard. Программа выберет первый сервер</span>
+        <button class="btn primary" id="srvEmptyAdd">Импорт серверов</button>
       </div>
       <p class="muted small srv-note" id="srvNote"></p>
     </section>
@@ -208,31 +208,43 @@
       <header class="page-head">
         <h2>Логи</h2>
         <div class="tools">
-          <div class="seg" id="logFilter">
-            <button data-f="all" class="on">Все</button>
-            <button data-f="important">Важные</button>
-            <button data-f="error">Ошибки</button>
-          </div>
+          <button class="btn" id="logOptions">Автосохранение</button>
+          <button class="btn" id="logZip" title="Весь текущий журнал без фильтров и сведения о программе">Диагностика ZIP</button>
+          <select id="logFormat" aria-label="Формат файла"><option value="log">.log</option><option value="txt">.txt</option></select>
+          <button class="btn primary" id="logSave" title="Сохранить отфильтрованные записи">Сохранить логи</button>
+        </div>
+      </header>
+      <div class="tools log-tools">
+          <select id="logFilter" aria-label="Уровень записей">
+            <option value="all">Все уровни</option>
+            <option value="important">Важные</option>
+            <option value="error">Ошибки</option>
+            <option value="warning">Предупрежд.</option>
+            <option value="info">Информация</option>
+            <option value="debug">Отладка</option>
+            <option value="raw">Без уровня</option>
+          </select>
           <label class="search">
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input id="logSearch" placeholder="Фильтр">
+            <input id="logSearch" placeholder="Поиск по логам">
           </label>
           <label class="field-inline" title="Сколько пишет ядро. Действует до переподключения">
             Ядро:
             <select id="coreLevel" disabled>
               <option value="silent">молчит</option>
               <option value="error">ошибки</option>
-              <option value="warning">предупреждения</option>
+              <option value="warning">предупр.</option>
               <option value="info">инфо</option>
               <option value="debug">отладка</option>
             </select>
           </label>
           <label class="chk"><input type="checkbox" id="logFollow" checked>Автопрокрутка</label>
           <button class="btn" id="logCopy">Копировать</button>
-          <button class="btn" id="logClear">Очистить</button>
-        </div>
-      </header>
+          <button class="btn" id="logClear" title="Очистить экран и текущий буфер. Файлы останутся на диске">Очистить</button>
+      </div>
+      <div class="small" role="alert" id="logProblem" hidden></div>
       <div class="logview" id="logView"></div>
+      <p class="muted small log-caption">Файл и копия учитывают фильтр. В ZIP войдет до 3000 записей без фильтра. Проверьте адреса перед отправкой</p>
     </section>
 
     <!-- НАСТРОЙКИ -->
@@ -338,6 +350,24 @@
   </main>
 </div>
 
+<dialog class="modal modal-small" id="logModal">
+  <div class="modal-head">
+    <h3>Автосохранение логов</h3>
+    <button class="btn small" id="logCancel">Закрыть</button>
+  </div>
+  <form class="modal-body" id="logForm">
+    <label class="chk"><input type="checkbox" id="logEnabled">Записывать события программы и ядра в data/logs</label>
+    <div class="tools">
+      <label class="field-inline">Дней хранения <input class="num" type="number" id="logDays" min="1" max="365" required></label>
+      <label class="field-inline">Всего МБ <input class="num" type="number" id="logMaxMB" min="1" max="1024" required></label>
+    </div>
+    <p class="muted small">Старые файлы удаляются при превышении любого лимита. Уменьшение лимитов применяется сразу, даже если запись выключена</p>
+    <p class="muted small">Программа скрывает распознанные пароли, ключи и ссылки. В файлах могут остаться IP-адреса, домены и имена приложений</p>
+    <p role="alert" id="logOptionError" hidden></p>
+    <div class="modal-actions"><button class="btn primary" type="submit">Сохранить</button></div>
+  </form>
+</dialog>
+
 <dialog class="modal" id="previewModal">
   <div class="modal-head">
     <h3>Итоговый конфиг для ПК</h3>
@@ -367,13 +397,16 @@
     <button class="btn small" id="srvModalClose">Закрыть</button>
   </div>
   <div class="modal-body">
-    <div class="seg" id="srvImportKind"><button data-k="link" class="on">Ссылка vless</button><button data-k="sub">Подписка</button></div>
+    <div class="seg" id="srvImportKind"><button data-k="link" class="on">Ссылки и файлы</button><button data-k="sub">Подписка</button></div>
 
     <div class="import-pane" id="srvPaneLink">
-      <p class="muted small">Вставьте ссылку <code>vless://</code>. Можно несколько, по одной в строке.</p>
-      <textarea id="srvInput" spellcheck="false" placeholder="vless://uuid@host:443?type=tcp&amp;security=reality&amp;pbk=...&amp;sni=...#Название"></textarea>
+      <p class="muted small">VLESS, Hysteria 2 с Salamander, Trojan, Shadowsocks, TUIC, AnyTLS, VMess и WireGuard. Вставьте по одной ссылке на строку, блок YAML или конфигурацию WireGuard</p>
+      <textarea id="srvInput" spellcheck="false" aria-label="Ссылки или конфигурация" placeholder="hy2://...&#10;trojan://...&#10;ss://..."></textarea>
+      <input type="file" id="wgFile" accept=".conf" hidden>
+      <p class="muted small" id="wgNote" hidden>Импортируются параметры подключения. Системные маршруты и команды wg-quick пропускаются</p>
       <div class="result" id="srvAddResult"></div>
       <div class="modal-actions">
+        <button class="btn" id="wgChoose">WireGuard .conf</button>
         <button class="btn" id="srvPasteBtn">Вставить из буфера</button>
         <button class="btn primary" id="srvAddConfirm">Импортировать</button>
       </div>

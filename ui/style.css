@@ -344,7 +344,20 @@ body.st-error .hero-status { color: var(--err); }
 .ll[data-l="debug"] { color: var(--muted); }
 .logview.f-important .ll:not([data-l="warning"]):not([data-l="error"]):not([data-l="fatal"]) { display: none; }
 .logview.f-error .ll:not([data-l="error"]):not([data-l="fatal"]) { display: none; }
+.logview.f-warning .ll:not([data-l="warning"]),
+.logview.f-info .ll:not([data-l="info"]),
+.logview.f-debug .ll:not([data-l="debug"]),
+.logview.f-raw .ll:not([data-l="raw"]),
 .ll.nomatch { display: none; }
+.ll .lm { min-width: 0; flex: 1; }
+.log-single { width: 20px; height: 20px; opacity: 0; background: none; border: 0; }
+.log-single svg { width: 14px; height: 14px; }
+.ll:hover .log-single, .log-single:focus-visible { opacity: 1; }
+.log-hint { display: block; color: var(--muted); font: 13px/1.5 var(--sans); margin: 2px 0 5px; }
+.log-tools { margin-bottom: 12px; }
+.log-caption { margin: 8px 0 0; }
+#logProblem, #logOptionError { color: var(--err); margin-bottom: 8px; }
+#srvPaneLink .modal-actions { flex-wrap: wrap; }
 
 /* ---------- настройки ---------- */
 .settings { display: grid; gap: 14px; max-width: 820px; }
@@ -399,7 +412,18 @@ label.row { cursor: pointer; }
   .page { padding: 20px 16px; }
 }
 
-#page-logs .search input { width: 120px; }
+#page-logs .search input { width: 115px; }
+.log-tools .search { flex: 1; }
+.log-tools .search input { flex: 1; min-width: 90px; }
+.log-tools .btn { padding: 6px 9px; font-size: 13px; }
+.log-tools select { width: 122px; font-size: 13px; }
+.log-tools #coreLevel { width: 88px; }
+.log-tools .field-inline { gap: 5px; }
+@media (max-width: 1020px) {
+  .log-tools .field-inline { order: 1; }
+  .log-tools .chk { order: 2; }
+  .log-tools .search { min-width: 155px; }
+}
 
 /* ---------- серверы ---------- */
 #page-servers { max-width: 980px; }

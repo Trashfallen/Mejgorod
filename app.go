@@ -10,21 +10,25 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 type App struct {
-	paths    Paths
-	settings *SettingsStore
-	servers  *ServerStore
-	logs     *LogBuf
-	core     *Core
-	fetcher  *Fetcher
-	boardSt  *BoardStore
-	updater  *Updater
+	logSettingsMu sync.Mutex
+	paths         Paths
+	settings      *SettingsStore
+	servers       *ServerStore
+	logs          *LogBuf
+	core          *Core
+	fetcher       *Fetcher
+	boardSt       *BoardStore
+	updater       *Updater
 
 	token  string
 	port   int
@@ -57,6 +61,7 @@ func newApp(p Paths, token string) (*App, error) {
 		fetcher:  &Fetcher{},
 		token:    token,
 	}
+	a.logs.configureFiles(filepath.Join(p.Data, "logs"), a.settings.Get().Logs)
 	a.core = newCore(a)
 	setCorpExtra(a.settings.Get().CorpAdapters)
 	a.migrateProfiles()
@@ -229,6 +234,7 @@ func (a *App) shutdown() {
 		cancel()
 	}
 	_ = os.Remove(a.paths.Instance)
+	a.logs.closeFiles()
 }
 
 // ---------- серверы ----------
@@ -357,26 +363,58 @@ func (a *App) currentServer() string {
 
 // validateWithServers - прогон конфига с новым списком серверов через "mihomo -t".
 func (a *App) validateWithServers(servers []Server) error {
-	src := a.userConfig()
-	if strings.TrimSpace(src) == "" || !fileExists(a.paths.CoreExe) {
-		// без конфига или ядра проверяем только разбор ссылок
-		for _, s := range servers {
-			if _, err := s.entryLines(); err != nil {
-				return fmt.Errorf("%s: %w", s.Name, err)
-			}
+	var proxies strings.Builder
+	proxies.WriteString("proxies:\n")
+	for _, srv := range servers {
+		lines, err := srv.entryLines()
+		if err != nil {
+			return fmt.Errorf("%s: %w", srv.Name, err)
+		}
+		item := strings.Join(lines, "\n")
+		var data []struct {
+			Name string
+			Type string
+		}
+		if yaml.Unmarshal([]byte(item), &data) != nil || len(data) != 1 || data[0].Name != srv.Name || data[0].Type == "" {
+			return fmt.Errorf("проверьте YAML сервера %q, его имя и тип", srv.Name)
+		}
+		proxies.WriteString(indentBlock(item, "  ") + "\n")
+	}
+	if !fileExists(a.paths.CoreExe) {
+		return nil
+	}
+	// Inline-провайдер может отложить проверку отдельных прокси до запуска.
+	// Проверяем записи напрямую, в том числе до выбора профиля.
+	check := func(text string) error {
+		f, err := os.CreateTemp(a.paths.CheckHome, "servers-*.yaml")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(f.Name())
+		_, writeErr := f.WriteString(text)
+		err = f.Close()
+		if writeErr != nil {
+			return writeErr
+		}
+		if err != nil {
+			return err
+		}
+		if out, err := testConfig(context.Background(), a.paths.CoreExe, a.paths.CheckHome, f.Name()); err != nil {
+			return errors.New(redactLog(out))
 		}
 		return nil
 	}
-	ad, err := adaptConfig(src, a.settings.Get(), servers)
-	if err != nil {
-		return err
+	if len(servers) > 0 {
+		if err := check(proxies.String()); err != nil {
+			return err
+		}
 	}
-	path := a.paths.CheckHome + string(os.PathSeparator) + "servers.yaml"
-	if err := os.WriteFile(path, []byte(ad.Text), 0o644); err != nil {
-		return err
-	}
-	if out, err := testConfig(context.Background(), a.paths.CoreExe, a.paths.CheckHome, path); err != nil {
-		return errors.New(out)
+	if src := a.userConfig(); strings.TrimSpace(src) != "" {
+		ad, err := adaptConfig(src, a.settings.Get(), servers)
+		if err != nil {
+			return err
+		}
+		return check(ad.Text)
 	}
 	return nil
 }

@@ -1,6 +1,6 @@
 package main
 
-// Серверы, добавленные в программе поверх конфига (ссылки vless:// или блоки YAML).
+// Серверы, добавленные в программе поверх конфига (ссылки или блоки YAML).
 // В ядро они попадают inline proxy-provider'ом, поэтому группы с include-all
 // видят их без правки конфига. Переключение - выбор сервера в основной группе.
 
@@ -22,7 +22,7 @@ const providerName = "mihomodesk"
 type Server struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	Link string `json:"link,omitempty"` // исходная ссылка vless://
+	Link string `json:"link,omitempty"` // исходная ссылка
 	YAML string `json:"yaml,omitempty"` // или блок YAML (один элемент списка, с "- ")
 	Sub  string `json:"sub,omitempty"`  // ID подписки, из которой пришёл сервер
 	Orig string `json:"orig,omitempty"` // имя сервера в подписке (Name можно переименовать)
@@ -95,7 +95,7 @@ func (st *ServerStore) Update(fn func(*serversFile) error) error {
 
 // ---------- разбор ввода ----------
 
-// parseServersInput разбирает то, что вставил пользователь: ссылки vless://
+// parseServersInput разбирает то, что вставил пользователь: ссылки
 // (по одной в строке) или YAML с одним или несколькими прокси.
 func parseServersInput(text string) ([]Server, []string) {
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
@@ -104,15 +104,23 @@ func parseServersInput(text string) ([]Server, []string) {
 	if text == "" {
 		return nil, []string{"пусто"}
 	}
-	if strings.Contains(text, "://") && !strings.Contains(text, "\n  ") && !strings.Contains(text, "type:") {
-		for _, l := range strings.Split(text, "\n") {
+	text = strings.TrimPrefix(text, "\ufeff")
+	if wgHeader.MatchString(text) {
+		srv, err := parseWGConfig(text)
+		if err != nil {
+			return nil, []string{err.Error()}
+		}
+		return []Server{srv}, nil
+	}
+	if linkLine.MatchString(text) {
+		for i, l := range strings.Split(text, "\n") {
 			l = strings.TrimSpace(l)
 			if l == "" || strings.HasPrefix(l, "#") {
 				continue
 			}
 			s, err := parseLink(l)
 			if err != nil {
-				errs = append(errs, short(l)+": "+err.Error())
+				errs = append(errs, fmt.Sprintf("Строка %d: %s", i+1, err))
 				continue
 			}
 			out = append(out, s)
@@ -158,26 +166,11 @@ func short(s string) string {
 	return s
 }
 
-func parseLink(link string) (Server, error) {
-	if !strings.HasPrefix(strings.ToLower(link), "vless://") {
-		return Server{}, errors.New("поддерживаются ссылки vless://")
-	}
-	if _, err := vlessEntry(link, ""); err != nil {
-		return Server{}, err
-	}
-	u, _ := url.Parse(link)
-	name := strings.TrimSpace(u.Fragment)
-	if name == "" {
-		name = u.Host
-	}
-	return Server{Name: name, Link: link}, nil
-}
-
 // vlessEntry превращает ссылку vless:// в запись прокси mihomo (flow-YAML в одну строку).
 func vlessEntry(link, name string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(link))
 	if err != nil {
-		return "", fmt.Errorf("кривая ссылка: %v", err)
+		return "", errors.New("неверный формат ссылки VLESS")
 	}
 	if u.User == nil || u.User.Username() == "" {
 		return "", errors.New("нет uuid")
@@ -258,6 +251,13 @@ func vlessEntry(link, name string) (string, error) {
 		return "", fmt.Errorf("security=%s не поддерживается", sec)
 	}
 
+	if err := addTransport(m, netw, q); err != nil {
+		return "", err
+	}
+	return m.flow(), nil
+}
+
+func addTransport(m *ymap, netw string, q url.Values) error {
 	path, hostHdr := q.Get("path"), q.Get("host")
 	switch netw {
 	case "tcp":
@@ -306,9 +306,9 @@ func vlessEntry(link, name string) (string, error) {
 		}
 		m.add("xhttp-opts", o)
 	default:
-		return "", fmt.Errorf("type=%s не поддерживается", netw)
+		return errors.New("транспорт не поддерживается")
 	}
-	return m.flow(), nil
+	return nil
 }
 
 // ymap - упорядоченный словарь для вывода в flow-YAML.
@@ -341,6 +341,12 @@ func yval(v any) string {
 			q[i] = strconv.Quote(strings.TrimSpace(s))
 		}
 		return "[" + strings.Join(q, ", ") + "]"
+	case []*ymap:
+		entries := make([]string, len(x))
+		for i, v := range x {
+			entries[i] = v.flow()
+		}
+		return "[" + strings.Join(entries, ", ") + "]"
 	case *ymap:
 		return x.flow()
 	}
@@ -427,7 +433,7 @@ func splitYAMLProxies(text string) ([]string, error) {
 
 var (
 	itemNameRe = regexp.MustCompile(`(?m)^(-?\s*)name:\s*(.+?)\s*$`)
-	flowNameRe = regexp.MustCompile(`name:\s*("(?:[^"\\]|\\.)*"|'[^']*'|[^,}]+)`)
+	flowNameRe = regexp.MustCompile(`(?:^|[{,])\s*name:\s*("(?:[^"\\]|\\.)*"|'[^']*'|[^,}]+)`)
 )
 
 func yamlItemName(item string) string {
@@ -467,7 +473,7 @@ func renameYAMLItem(item, name string) string {
 // entryFor - запись для payload провайдера.
 func (s Server) entryLines() ([]string, error) {
 	if s.Link != "" {
-		e, err := vlessEntry(s.Link, s.Name)
+		_, e, err := linkEntry(s.Link, s.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -502,6 +508,8 @@ type cfgItem struct {
 	fields map[string]string // ключи первого уровня элемента
 }
 
+var flowFields = regexp.MustCompile(`([\w-]+):\s*("(?:[^"\\]|\\.)*"|'[^']*'|\{[^}]*\}|\[[^\]]*\]|[^,}]+)`)
+
 // listItems разбирает элементы списка в блоке верхнего уровня (proxies, proxy-groups).
 func listItems(src, key string) []cfgItem {
 	lines := splitLines(src)
@@ -526,7 +534,7 @@ func listItems(src, key string) []cfgItem {
 				cur = &items[len(items)-1]
 				rest := strings.TrimSpace(strings.TrimPrefix(t, "-"))
 				if strings.HasPrefix(rest, "{") {
-					for _, m := range regexp.MustCompile(`([\w-]+):\s*("(?:[^"\\]|\\.)*"|'[^']*'|\{[^}]*\}|\[[^\]]*\]|[^,}]+)`).FindAllStringSubmatch(rest, -1) {
+					for _, m := range flowFields.FindAllStringSubmatch(rest, -1) {
 						if _, ok := cur.fields[m[1]]; !ok {
 							cur.fields[m[1]] = unquoteScalar(strings.TrimSpace(m[2]))
 						}
@@ -558,16 +566,39 @@ func configServers(src string) []ServerInfo {
 			continue
 		}
 		out = append(out, ServerInfo{
-			Name: f["name"], Type: f["type"], Host: f["server"], Port: f["port"],
-			Net: orDefault(f["network"], "tcp"), Sec: secOf(f), Source: "config",
+			Name: f["name"], Type: f["type"], Host: f["server"], Port: orDefault(f["ports"], f["port"]),
+			Net: transportOf(f), Sec: secOf(f), Source: "config",
 		})
 	}
 	return out
 }
 
+func transportOf(f map[string]string) string {
+	switch f["type"] {
+	case "hysteria2", "tuic":
+		return "quic"
+	case "wireguard":
+		return "udp"
+	case "ss":
+		if f["udp"] == "true" {
+			return "tcp/udp"
+		}
+	}
+	return orDefault(f["network"], "tcp")
+}
+
 func secOf(f map[string]string) string {
 	if _, ok := f["reality-opts"]; ok {
 		return "reality"
+	}
+	switch f["type"] {
+	case "hysteria2":
+		if f["obfs"] == "salamander" {
+			return "tls + Salamander"
+		}
+		return "tls"
+	case "tuic", "trojan", "anytls":
+		return "tls"
 	}
 	if f["tls"] == "true" {
 		return "tls"
@@ -595,21 +626,15 @@ func selectGroups(src string) []string {
 
 func (s Server) info() ServerInfo {
 	si := ServerInfo{ID: s.ID, Name: s.Name, Source: "desk", Link: s.Link, Sub: s.Sub}
-	if s.Link != "" {
-		u, err := url.Parse(s.Link)
-		if err == nil {
-			q := u.Query()
-			si.Type, si.Host, si.Port = "vless", u.Hostname(), u.Port()
-			si.Net = orDefault(strings.ToLower(q.Get("type")), "tcp")
-			si.Sec = orDefault(strings.ToLower(q.Get("security")), "none")
-		}
+	lines, err := s.entryLines()
+	if err != nil {
 		return si
 	}
-	items := listItems("proxies:\n"+indentBlock(s.YAML, "  "), "proxies")
+	items := listItems("proxies:\n"+indentBlock(strings.Join(lines, "\n"), "  "), "proxies")
 	if len(items) > 0 {
 		f := items[0].fields
-		si.Type, si.Host, si.Port = f["type"], f["server"], f["port"]
-		si.Net, si.Sec = orDefault(f["network"], "tcp"), secOf(f)
+		si.Type, si.Host, si.Port = f["type"], f["server"], orDefault(f["ports"], f["port"])
+		si.Net, si.Sec = transportOf(f), secOf(f)
 	}
 	return si
 }

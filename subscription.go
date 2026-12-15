@@ -1,7 +1,7 @@
 package main
 
 // Импорт подписки: ссылка вида https://host/sub/xxxx, за которой обычно
-// стоит список ссылок vless:// в base64 (реже - открытым текстом или сразу
+// стоит список ссылок серверов в base64 (реже - открытым текстом или сразу
 // блоком proxies: как в конфиге mihomo/clash). Сначала показываем, что нашли,
 // пользователь отмечает нужные серверы, потом импортируем выбранное - тем же
 // путём, что и вставку ссылок на вкладке «Серверы».
@@ -100,7 +100,7 @@ func findProxiesBlock(text string) (string, bool) {
 }
 
 // parseSubscription разбирает тело подписки: пробует как есть и как base64,
-// сперва ищет блок proxies: (YAML), иначе - список ссылок vless://.
+// сперва ищет блок proxies: (YAML), иначе - список ссылок серверов.
 func parseSubscription(raw string) ([]Server, []string) {
 	raw = strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
 	if raw == "" {
@@ -132,7 +132,7 @@ func parseSubscription(raw string) ([]Server, []string) {
 			return parseServersInput(c)
 		}
 	}
-	return nil, []string{"не нашёл в подписке ни ссылок vless://, ни блока proxies:"}
+	return nil, []string{"не нашёл в подписке ни ссылок серверов, ни блока proxies:"}
 }
 
 // SubItem - сервер из подписки для показа в чек-листе. Kind/Value достаточно,
@@ -222,7 +222,7 @@ func (a *App) hSubImport(w http.ResponseWriter, r *http.Request) {
 		case "link":
 			s, err := parseLink(it.Val)
 			if err != nil {
-				errs = append(errs, short(it.Val)+": "+err.Error())
+				errs = append(errs, err.Error())
 				continue
 			}
 			if it.Name != "" {

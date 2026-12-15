@@ -20,7 +20,7 @@ vless://nouser.example.com:443
 trojan://x@y:1#t
 `
 	got, errs := parseServersInput(in)
-	if len(got) != 2 || len(errs) != 2 {
+	if len(got) != 3 || got[2].info().Type != "trojan" || len(errs) != 1 {
 		t.Fatalf("got %d servers, %d errors: %v", len(got), len(errs), errs)
 	}
 	if got[0].Name != "🇳🇱 NL" {

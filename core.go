@@ -202,7 +202,7 @@ func (c *Core) launch(ctx context.Context) error {
 		return permanent(fmt.Errorf("конфиг: %w", err))
 	}
 	if ad.NoServers {
-		return permanent(errors.New("нет ни одного сервера: добавьте ссылку vless:// на вкладке «Серверы»"))
+		return permanent(errors.New("нет ни одного сервера: добавьте сервер на вкладке «Серверы»"))
 	}
 	if !portFree(ad.Port) {
 		return fmt.Errorf("порт %d занят другой программой. Смените порт панели в настройках", ad.Port)

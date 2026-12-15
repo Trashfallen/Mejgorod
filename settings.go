@@ -10,21 +10,23 @@ import (
 )
 
 type Settings struct {
-	ConnectOnLaunch bool   `json:"connectOnLaunch"`
-	TunStack        string `json:"tunStack"`                // mixed | gvisor | system
-	StrictRoute     bool   `json:"strictRoute"`             // tun.strict-route: защита от утечек DNS
-	TunRoute        string `json:"tunRoute"`                // auto | full | split (см. splitroute.go)
-	NoUpdateCheck   bool   `json:"noUpdateCheck,omitempty"` // не проверять обновления при запуске
-	ActiveProfile   string `json:"activeProfile,omitempty"` // профиль (data/profiles/<имя>.yaml)
-	ControllerPort  int    `json:"controllerPort"`          // порт API ядра и zashboard
-	UIPort          int    `json:"uiPort"`                  // порт окна программы
-	CorpAdapters    string `json:"corpAdapters,omitempty"`  // части имени адаптера рабочего VPN, если он не узнаётся сам
-	Theme           string `json:"theme,omitempty"`         // auto (как в Windows) | light | dark
-	Secret          string `json:"secret"`                  // secret для API, если его нет в конфиге
+	Logs            LogOptions `json:"logs"`
+	ConnectOnLaunch bool       `json:"connectOnLaunch"`
+	TunStack        string     `json:"tunStack"`                // mixed | gvisor | system
+	StrictRoute     bool       `json:"strictRoute"`             // tun.strict-route: защита от утечек DNS
+	TunRoute        string     `json:"tunRoute"`                // auto | full | split (см. splitroute.go)
+	NoUpdateCheck   bool       `json:"noUpdateCheck,omitempty"` // не проверять обновления при запуске
+	ActiveProfile   string     `json:"activeProfile,omitempty"` // профиль (data/profiles/<имя>.yaml)
+	ControllerPort  int        `json:"controllerPort"`          // порт API ядра и zashboard
+	UIPort          int        `json:"uiPort"`                  // порт окна программы
+	CorpAdapters    string     `json:"corpAdapters,omitempty"`  // части имени адаптера рабочего VPN, если он не узнаётся сам
+	Theme           string     `json:"theme,omitempty"`         // auto (как в Windows) | light | dark
+	Secret          string     `json:"secret"`                  // secret для API, если его нет в конфиге
 }
 
 func defaultSettings() Settings {
 	return Settings{
+		Logs:           LogOptions{Enabled: true, Days: 7, MaxMB: 20},
 		TunStack:       "mixed",
 		TunRoute:       "auto",
 		Theme:          "auto",
@@ -47,6 +49,10 @@ func loadSettings(path string) *SettingsStore {
 		if err := json.Unmarshal(b, &st.s); err != nil {
 			log.Printf("настройки %s: %v", path, err)
 		}
+	}
+	if !st.s.Logs.valid() {
+		st.s.Logs.Days = 7
+		st.s.Logs.MaxMB = 20
 	}
 	switch st.s.TunStack {
 	case "mixed", "gvisor", "system":

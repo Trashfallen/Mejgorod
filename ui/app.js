@@ -74,7 +74,7 @@ function showOverlay(title, text) {
   $('#overlay').hidden = false;
 }
 
-async function api(path, { method = 'GET', body } = {}) {
+async function api(path, { method = 'GET', body, binary = false } = {}) {
   const opt = { method, headers: { 'X-Desk-Token': token } };
   if (body !== undefined) {
     opt.headers['Content-Type'] = 'application/json';
@@ -92,6 +92,7 @@ async function api(path, { method = 'GET', body } = {}) {
     showOverlay('Окно устарело', 'Откройте Mejgorod заново из значка в трее.');
     throw new Error('unauthorized');
   }
+  if (binary && r.ok) return r.blob();
   const text = await r.text();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { error: text }; }
@@ -1098,7 +1099,6 @@ $('#previewClose').addEventListener('click', () => $('#previewModal').close());
 
 // ---------- логи ----------
 let logSeq = 0;
-let logFilter = 'all';
 const logView = $('#logView');
 const SRC_TEXT = { app: 'программа', core: 'ядро' };
 const LVL_TEXT = { debug: 'debug', info: 'info', warning: 'warn', error: 'error', fatal: 'fatal' };
@@ -1108,6 +1108,8 @@ function logMatches(el, q) { return !q || el.textContent.toLowerCase().includes(
 async function pollLogs() {
   try {
     const d = await api('/logs?after=' + logSeq);
+    $('#logProblem').textContent = d.problem || '';
+    $('#logProblem').hidden = !d.problem;
     if (d.last < logSeq) { logView.replaceChildren(); logSeq = 0; }
     if (d.lines.length) {
       const nearBottom = logView.scrollHeight - logView.scrollTop - logView.clientHeight < 40;
@@ -1115,11 +1117,12 @@ async function pollLogs() {
       const frag = document.createDocumentFragment();
       let hasErr = false;
       for (const l of d.lines) {
-        const el = h('div', { class: 'll', 'data-l': l.level },
-          h('span', { class: 'lt' }, l.time),
+        const el = h('div', { class: 'll', 'data-l': l.level, 'data-seq': l.seq },
+          h('span', { class: 'lt', title: l.date }, l.time),
           h('span', { class: 'ls s-' + l.src }, SRC_TEXT[l.src] || l.src),
           h('span', { class: 'lv' }, LVL_TEXT[l.level] || l.level),
-          h('span', { class: 'lm' }, l.msg));
+          h('span', { class: 'lm' }, l.msg, l.hint ? h('span', { class: 'log-hint' }, l.hint) : null),
+          h('button', { class: 'icon-btn log-single', title: 'Копировать запись', 'aria-label': 'Копировать запись' }, svg(ICON_COPY)));
         if (!logMatches(el, q)) el.classList.add('nomatch');
         if (l.level === 'error' || l.level === 'fatal') hasErr = true;
         frag.append(el);
@@ -1138,12 +1141,11 @@ function scrollLogs(force) {
   if (force || $('#logFollow').checked) logView.scrollTop = logView.scrollHeight;
 }
 
-$$('#logFilter button').forEach((b) => b.addEventListener('click', () => {
-  logFilter = b.dataset.f;
-  $$('#logFilter button').forEach((x) => x.classList.toggle('on', x === b));
-  logView.className = 'logview' + (logFilter === 'all' ? '' : ' f-' + logFilter);
+$('#logFilter').addEventListener('change', (e) => {
+  const value = e.target.value;
+  logView.className = 'logview' + (value === 'all' ? '' : ' f-' + value);
   scrollLogs();
-}));
+});
 $('#logSearch').addEventListener('input', (e) => {
   const q = e.target.value.trim().toLowerCase();
   for (const el of logView.children) el.classList.toggle('nomatch', !logMatches(el, q));
@@ -1151,11 +1153,64 @@ $('#logSearch').addEventListener('input', (e) => {
 $('#logClear').addEventListener('click', async () => {
   try { await api('/logs/clear', { method: 'POST' }); logView.replaceChildren(); } catch (e) { toast(e.message, 'err'); }
 });
-$('#logCopy').addEventListener('click', async () => {
-  const text = [...logView.children].filter((el) => el.offsetParent !== null)
-    .map((el) => [...el.children].map((c) => c.textContent).join('  ')).join('\n');
-  try { await navigator.clipboard.writeText(text); toast('Логи скопированы', 'ok'); }
-  catch (e) { toast('Не удалось скопировать', 'err'); }
+function visibleLogs() {
+  return [...logView.children].filter((el) => el.offsetParent !== null);
+}
+function logText(el) {
+  return [...el.querySelectorAll(':scope > span')].map((c) => c.innerText).join('  ');
+}
+logView.addEventListener('click', (e) => {
+  const btn = e.target.closest('.log-single');
+  if (btn) copyText(logText(btn.closest('.ll')), 'Запись скопирована');
+});
+$('#logCopy').addEventListener('click', () => {
+  const text = visibleLogs().map(logText).join('\n');
+  if (!text) return toast('Нет записей для копирования', 'warn');
+  copyText(text, 'Логи скопированы');
+});
+
+async function downloadLogs(format, button) {
+  const seq = format === 'zip' ? [] : visibleLogs().map(el => Number(el.dataset.seq));
+  if (format !== 'zip' && !seq.length) return toast('Нет записей для сохранения', 'warn');
+  busy(button, true);
+  try {
+    const file = await api('/logs/export?format=' + format, { method: 'POST', body: { seq }, binary: true });
+    const url = URL.createObjectURL(file);
+    const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
+    const a = h('a', { href: url, download: 'Mejgorod-' + stamp + 'Z.' + format });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (e) { toast(e.message, 'err'); }
+  finally { busy(button, false); }
+}
+$('#logSave').addEventListener('click', (e) => downloadLogs($('#logFormat').value, e.currentTarget));
+$('#logZip').addEventListener('click', (e) => downloadLogs('zip', e.currentTarget));
+$('#logOptions').addEventListener('click', async () => {
+  try {
+    const o = await api('/logs/options');
+    $('#logDays').value = o.days;
+    $('#logMaxMB').value = o.maxMB;
+    $('#logEnabled').checked = o.enabled;
+    $('#logOptionError').hidden = true;
+    $('#logModal').showModal();
+  } catch (e) { toast(e.message, 'err'); }
+});
+$('#logCancel').addEventListener('click', () => $('#logModal').close());
+$('#logForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = e.submitter;
+  busy(button, true);
+  try {
+    const body = { enabled: $('#logEnabled').checked, days: $('#logDays').valueAsNumber, maxMB: $('#logMaxMB').valueAsNumber };
+    await api('/logs/options', { method: 'PUT', body });
+    $('#logModal').close();
+    toast('Настройки журналов сохранены', 'ok');
+  } catch (err) {
+    $('#logOptionError').hidden = false;
+    $('#logOptionError').textContent = err.message;
+  } finally { busy(button, false); }
 });
 
 async function loadCoreLevel() {
@@ -1312,8 +1367,12 @@ async function loadServers() {
 }
 
 function srvMeta(s) {
-  const parts = [s.type || 'vless', s.net, s.sec && s.sec !== 'none' ? s.sec : 'без tls'];
-  if (s.host) parts.push(s.host + (s.port ? ':' + s.port : ''));
+  const names = { vless: 'VLESS', hysteria2: 'Hysteria 2', trojan: 'Trojan', ss: 'Shadowsocks', tuic: 'TUIC', anytls: 'AnyTLS', vmess: 'VMess', wireguard: 'WireGuard' };
+  const parts = [names[s.type] || s.type, s.net, s.sec && s.sec !== 'none' ? s.sec : ''];
+  if (s.host) {
+    const host = s.host.includes(':') && !s.host.startsWith('[') ? '[' + s.host + ']' : s.host;
+    parts.push(host + (s.port ? ':' + s.port : ''));
+  }
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -1333,7 +1392,7 @@ function renderServers() {
       own ? null : h('span', { class: 'badge', title: 'Этот сервер записан в конфиге: меняется на вкладке «Конфиг»' }, 'из конфига'),
       delayEl(s.name),
       own ? h('div', { class: 'srv-actions' },
-        s.sub ? null : h('button', { class: 'icon-btn', title: 'Настроить параметры', onclick: () => editServer(s) }, svg(ICON_GEAR)),
+        h('button', { class: 'icon-btn', title: 'Настроить параметры', onclick: () => editServer(s) }, svg(ICON_GEAR)),
         s.link ? h('button', { class: 'icon-btn', title: 'Скопировать ссылку', onclick: () => copyText(s.link, 'Ссылка скопирована') }, svg(ICON_COPY)) : null,
         h('button', { class: 'icon-btn', title: 'Переименовать', onclick: () => renameServer(s) }, svg(ICON_EDIT)),
         h('button', { class: 'icon-btn danger', title: 'Удалить', onclick: () => deleteServer(s) }, svg(ICON_TRASH))) : null);
@@ -1469,8 +1528,9 @@ async function editServer(s) {
   try {
     const d = await api('/servers/' + encodeURIComponent(s.id) + '/yaml');
     $('#srvEditYAML').value = d.yaml;
-    $('#srvEditNote').textContent = 'Параметры сервера в формате mihomo: адрес, порт, uuid, SNI, fingerprint, flow, транспорт и т.д. Имя меняется кнопкой «Переименовать».' +
-      (d.fromLink ? ' После сохранения ссылка vless:// у сервера пропадёт: она бы уже не совпадала с параметрами.' : '');
+    $('#srvEditNote').textContent = 'Измените параметры в YAML. Для смены имени используйте кнопку "Переименовать".' +
+      (d.fromLink ? ' После сохранения останется только YAML без исходной ссылки.' : '') +
+      (s.sub ? ' При следующем обновлении подписка заменит ручные правки' : '');
     srvEditModal.showModal();
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -1658,20 +1718,49 @@ async function openImport() {
   if (!inp.value.trim()) {
     try {
       const clip = (await navigator.clipboard.readText()).trim();
-      if (/^vless:\/\//i.test(clip)) inp.value = clip;
+      if (!inp.value.trim() && /^(?:vless|hy2|hysteria2|trojan|ss|tuic|anytls|vmess|wg|wireguard):\/\//i.test(clip)) inp.value = clip;
     } catch (e) { /* нет доступа к буферу - вставят вручную */ }
   }
 }
 $('#srvAdd').addEventListener('click', openImport);
 $('#srvEmptyAdd').addEventListener('click', openImport);
+srvModal.addEventListener('close', () => {
+  if (!$('#wgNote').hidden) {
+    $('#srvInput').value = '';
+    updateWGNote();
+  }
+});
 $('#srvModalClose').addEventListener('click', () => srvModal.close());
 $('#srvPasteBtn').addEventListener('click', async () => {
-  try { $('#srvInput').value = await navigator.clipboard.readText(); }
+  try { $('#srvInput').value = await navigator.clipboard.readText(); updateWGNote(); }
   catch (e) { toast('Нет доступа к буферу: нажмите Ctrl+V в поле', 'warn'); $('#srvInput').focus(); }
+});
+function updateWGNote() {
+  $('#wgNote').hidden = !/^\s*\[interface\]/im.test($('#srvInput').value);
+}
+$('#srvInput').addEventListener('input', updateWGNote);
+$('#wgChoose').addEventListener('click', () => $('#wgFile').click());
+$('#wgFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const box = $('#srvAddResult');
+  box.className = 'result';
+  box.textContent = '';
+  try {
+    if (file.size > 1024 * 1024) throw new Error('Файл больше 1 МБ');
+    const text = await file.text();
+    if (!/^\s*\[interface\]/im.test(text)) throw new Error('В файле нет раздела [Interface]');
+    $('#srvInput').value = text;
+    updateWGNote();
+  } catch (err) {
+    box.className = 'result fail';
+    box.textContent = err.message;
+  }
 });
 $('#srvAddConfirm').addEventListener('click', async (e) => {
   const text = $('#srvInput').value.trim();
-  if (!text) return toast('Вставьте ссылку', 'warn');
+  if (!text) return toast('Вставьте ссылку или конфигурацию', 'warn');
   const btn = e.currentTarget;
   busy(btn, true);
   try {
@@ -1684,7 +1773,7 @@ $('#srvAddConfirm').addEventListener('click', async (e) => {
     if (d.added.length) box.append(h('div', { class: 'ok' }, 'Добавлено: ' + d.added.join(', ')));
     for (const er of d.errors) box.append(h('div', {}, er));
     if (d.added.length) {
-      $('#srvInput').value = '';
+      $('#srvInput').value = ''; updateWGNote();
       toast('Импортировано: ' + d.added.join(', ') + (d.restarted ? '. Переподключаюсь' : ''), 'ok');
       srvAutoPinged = false;
       loadServers();
