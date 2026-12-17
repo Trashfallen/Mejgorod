@@ -27,26 +27,33 @@ const subMaxBody = 4 << 20 // подписки обычно на порядки 
 
 // fetchSubscription скачивает тело подписки по http(s)-ссылке. Второе значение -
 // название из заголовка profile-title (Remnawave, 3x-ui, Marzban), если есть.
-func fetchSubscription(ctx context.Context, raw string) (string, string, error) {
+func fetchSubscription(ctx context.Context, raw, pin string) (string, string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return "", "", errors.New("нужна ссылка http:// или https://")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", u.String(), nil)
-	req.Header.Set("User-Agent", appName+"/"+appVersion)
-	resp, err := http.DefaultClient.Do(req)
+	client, err := subscriptionClient(u, pin)
 	if err != nil {
-		return "", "", fmt.Errorf("не удалось скачать: %w", err)
+		return "", "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", u.String(), nil)
+	if err != nil {
+		return "", "", errors.New("некорректная ссылка подписки")
+	}
+	req.Header.Set("User-Agent", appName+"/"+appVersion)
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", "", subscriptionError(err, u)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", "", fmt.Errorf("подписка ответила %s", resp.Status)
+		return "", "", fmt.Errorf("подписка ответила HTTP %d", resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, subMaxBody+1))
 	if err != nil {
-		return "", "", fmt.Errorf("обрыв при скачивании: %w", err)
+		return "", "", errors.New("обрыв при скачивании подписки")
 	}
 	if len(b) > subMaxBody {
 		return "", "", errors.New("подписка слишком большая")
@@ -166,13 +173,29 @@ func toSubItems(servers []Server) []SubItem {
 func (a *App) hSubPreview(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		URL string `json:"url"`
+		Pin string `json:"pin"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	body, title, err := fetchSubscription(r.Context(), in.URL)
+	in.URL = strings.TrimSpace(in.URL)
+	known := ""
+	for _, sb := range a.servers.Snapshot().Subs {
+		if sb.URL == in.URL {
+			known = sb.Name
+			if in.Pin == "" {
+				in.Pin = sb.Pin
+			}
+		}
+	}
+	body, title, err := fetchSubscription(r.Context(), in.URL, in.Pin)
 	if err != nil {
+		var challenge *certificateChallenge
+		if errors.As(err, &challenge) {
+			writeJSON(w, 200, map[string]any{"certificate": challenge})
+			return
+		}
 		writeErr(w, 400, err.Error())
 		return
 	}
@@ -191,18 +214,13 @@ func (a *App) hSubPreview(w http.ResponseWriter, r *http.Request) {
 	if title == "" {
 		title = subDefaultName(in.URL)
 	}
-	known := "" // эта ссылка уже добавлена: импорт заменит её серверы
-	for _, sb := range a.servers.Snapshot().Subs {
-		if sb.URL == strings.TrimSpace(in.URL) {
-			known = sb.Name
-		}
-	}
-	writeJSON(w, 200, map[string]any{"servers": toSubItems(servers), "errors": errs, "name": title, "known": known})
+	writeJSON(w, 200, map[string]any{"servers": toSubItems(servers), "errors": errs, "name": title, "known": known, "pin": in.Pin})
 }
 
 func (a *App) hSubImport(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		URL   string   `json:"url"`
+		Pin   string   `json:"pin"`
 		Name  string   `json:"name"`
 		Skip  []string `json:"skip"` // имена, с которых сняли галочку: при обновлении не возвращать
 		Items []struct {
@@ -254,7 +272,14 @@ func (a *App) hSubImport(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"added": []string{}, "errors": errs})
 		return
 	}
-	sub := Subscription{URL: strings.TrimSpace(in.URL), Name: strings.TrimSpace(in.Name), Skip: append([]string{}, in.Skip...)}
+	if in.Pin != "" {
+		u, err := url.Parse(strings.TrimSpace(in.URL))
+		if err != nil || !validSubscriptionPin(u, in.Pin) {
+			writeErr(w, 400, "неверный отпечаток или адрес подписки")
+			return
+		}
+	}
+	sub := Subscription{Pin: in.Pin, URL: strings.TrimSpace(in.URL), Name: strings.TrimSpace(in.Name), Skip: append([]string{}, in.Skip...)}
 	for _, sb := range a.servers.Snapshot().Subs {
 		if sb.URL == sub.URL {
 			sub.ID = sb.ID // та же ссылка: заменяем серверы этой подписки, а не дублируем
@@ -284,6 +309,7 @@ func (a *App) hSubImport(w http.ResponseWriter, r *http.Request) {
 // Subscription - ссылка на подписку, которую программа помнит и перекачивает
 // при каждом запуске.
 type Subscription struct {
+	Pin     string    `json:"pin,omitempty"`
 	ID      string    `json:"id"`
 	Name    string    `json:"name"`
 	URL     string    `json:"url"`
@@ -413,7 +439,7 @@ func (a *App) refreshSub(ctx context.Context, id string) (changed bool, err erro
 		a.logs.Add("app", "warning", fmt.Sprintf("Подписка «%s» не обновилась, остались прежние серверы: %v", sub.Name, err))
 		return false, err
 	}
-	body, _, err := fetchSubscription(ctx, sub.URL)
+	body, _, err := fetchSubscription(ctx, sub.URL, sub.Pin)
 	if err != nil {
 		return fail(err)
 	}

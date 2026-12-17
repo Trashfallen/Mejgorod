@@ -1,12 +1,12 @@
 # Mejgorod
 
-[Русская версия](README.ru.md) | [Download for Windows x64](https://github.com/Trashfallen/Mejgorod/releases/latest) | [What's new in v0.2.10](https://github.com/Trashfallen/Mejgorod/releases/tag/v0.2.10)
+[Русская версия](README.ru.md) | [Download for Windows x64](https://github.com/Trashfallen/Mejgorod/releases/latest) | [What's new in v0.2.11](https://github.com/Trashfallen/Mejgorod/releases/tag/v0.2.11)
 
 Mejgorod is a Windows VPN client built on [mihomo](https://github.com/MetaCubeX/mihomo). Choose a profile and server on the home screen, then press the power button. Your profile decides which sites and apps use the VPN and which connect directly.
 
 ## Quick start
 
-1. Download [Mejgorod-0.2.10.zip](https://github.com/Trashfallen/Mejgorod/releases/download/v0.2.10/Mejgorod-0.2.10.zip) and extract the entire `Mejgorod` folder. The archive includes the core and a short guide.
+1. Download [Mejgorod-0.2.11.zip](https://github.com/Trashfallen/Mejgorod/releases/download/v0.2.11/Mejgorod-0.2.11.zip) and extract the entire `Mejgorod` folder. The archive includes the core and a short guide.
 2. Run `Mejgorod.exe` on Windows 10 or 11 x64. Accept the administrator prompt so the app can create the TUN network interface.
 3. On the home screen, open the profile list and choose a profile under "Новый из шаблона" (New from template). If you already have a mihomo or XKeen configuration, paste it into "Конфиг" (Config) and click "Сохранить" (Save).
 4. If the profile has no servers, open "Серверы" -> "Импорт серверов" (Servers -> Import servers) and [add your servers](#importing-servers). The built-in templates contain no servers.
@@ -39,6 +39,8 @@ Each server card shows the protocol, transport and address. Click the gear to ed
 2. Clear the checkboxes for servers you want to skip and click "Импортировать выбранное" (Import selected).
 
 Mejgorod accepts plain text or Base64 link lists and mihomo/Clash configurations with a `proxies:` block. It refreshes subscriptions at startup. Click "Обновить" next to a subscription to refresh it manually. If the download fails, the previous servers stay available.
+
+If certificate verification fails, compare the SHA-256 fingerprint with your provider over a separate trusted channel before confirming. Import saves it only for that subscription. If the certificate changes, preview the same URL again and verify the new fingerprint. Pinned subscriptions require a direct HTTPS URL without redirects or an HTTPS proxy.
 
 **A subscription refresh replaces manual edits with the provider's settings.** To keep a custom version, import the server link separately under Links and files.
 

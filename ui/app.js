@@ -1803,9 +1803,24 @@ $('#subFind').addEventListener('click', async (e) => {
   res.replaceChildren();
   $('#subListWrap').hidden = true;
   try {
-    const d = await api('/servers/subscription/preview', { method: 'POST', body: { url } });
+    const preview = (pin = '') => api('/servers/subscription/preview', { method: 'POST', body: { url, pin } });
+    let d = await preview();
+    if (d.certificate) {
+      const { host, reason, fingerprint } = d.certificate;
+      res.className = 'result fail';
+      res.textContent = reason + ' SHA-256: ' + fingerprint;
+      if (!confirm(host + '\n' + reason + '\n\nSHA-256:\n' + fingerprint +
+        '\n\nСверьте отпечаток с провайдером по независимому каналу. При несовпадении нажмите "Отмена".\n\nДоверять этому сертификату только для этой подписки? Выбор сохранится после импорта.')) {
+        subFound = subMeta = null;
+        return;
+      }
+      d = await preview(fingerprint);
+      if (d.certificate) throw new Error('Сертификат снова изменился. Загрузка остановлена.');
+      res.className = 'result';
+      res.replaceChildren();
+    }
     subFound = d.servers;
-    subMeta = { url, name: d.name || '' };
+    subMeta = { url, pin: d.pin, name: d.name || '' };
     $('#subList').replaceChildren(...subFound.map(subRow));
     $('#subAll').checked = true;
     $('#subCount').textContent = (d.name ? d.name + ' · ' : '') + 'найдено: ' + subFound.length;
@@ -1818,8 +1833,9 @@ $('#subFind').addEventListener('click', async (e) => {
     subFound = null;
     res.className = 'result fail';
     res.textContent = err.message;
+  } finally {
+    busy(btn, false);
   }
-  busy(btn, false);
 });
 
 $('#subPasteBtn').addEventListener('click', async () => {
@@ -1844,7 +1860,7 @@ $('#subImportConfirm').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   busy(btn, true);
   try {
-    const d = await api('/servers/subscription/import', { method: 'POST', body: { items, skip, url: subMeta ? subMeta.url : '', name: subMeta ? subMeta.name : '' } });
+    const d = await api('/servers/subscription/import', { method: 'POST', body: { items, skip, pin: subMeta?.pin || '', url: subMeta ? subMeta.url : '', name: subMeta ? subMeta.name : '' } });
     d.errors = d.errors || [];
     d.added = d.added || [];
     const box = $('#subImportResult');
