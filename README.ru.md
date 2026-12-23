@@ -1,12 +1,12 @@
 # Mejgorod
 
-[English](README.md) | [Скачать для Windows x64](https://github.com/Trashfallen/Mejgorod/releases/latest) | [Что нового в v0.2.11](https://github.com/Trashfallen/Mejgorod/releases/tag/v0.2.11)
+[English](README.md) | [Скачать для Windows x64](https://github.com/Trashfallen/Mejgorod/releases/latest) | [Что нового в v0.2.12](https://github.com/Trashfallen/Mejgorod/releases/tag/v0.2.12)
 
 Mejgorod - VPN-клиент для Windows на ядре [mihomo](https://github.com/MetaCubeX/mihomo). Выберите профиль и сервер на главной, затем включите VPN одной кнопкой. Правила профиля определяют, какие сайты и приложения идут через VPN, а какие напрямую
 
 ## Быстрый старт
 
-1. Скачайте [Mejgorod-0.2.11.zip](https://github.com/Trashfallen/Mejgorod/releases/download/v0.2.11/Mejgorod-0.2.11.zip) и распакуйте всю папку `Mejgorod`. В архиве уже есть ядро и краткая инструкция
+1. Скачайте [Mejgorod-0.2.12.zip](https://github.com/Trashfallen/Mejgorod/releases/download/v0.2.12/Mejgorod-0.2.12.zip) и распакуйте всю папку `Mejgorod`. В архиве уже есть ядро и краткая инструкция
 2. Запустите `Mejgorod.exe` на Windows 10 или 11 x64. Для создания сетевого интерфейса TUN нужны права администратора. Программа запросит их при запуске
 3. На главной откройте список профилей и выберите вариант из раздела "Новый из шаблона". Если у вас есть конфиг mihomo или XKeen, вставьте его на вкладке "Конфиг" и нажмите "Сохранить"
 4. Если в профиле нет серверов, откройте "Серверы" -> "Импорт серверов" и [добавьте серверы](#импорт-серверов). Встроенные шаблоны поставляются без серверов
@@ -127,4 +127,4 @@ $env:MEJGOROD_TEST_CORE = (Resolve-Path .\dist\data\core\mihomo.exe).Path
 go test -run TestMixedMihomo -count=1 .
 ```
 
-Программа использует [fyne.io/systray](https://github.com/fyne-io/systray) для трея и [yaml.v3](https://github.com/go-yaml/yaml) для YAML. Окно открывается в Microsoft Edge в режиме приложения. Интерфейс работает на `127.0.0.1`. Для управления ядром доступна панель [zashboard](https://github.com/Zephyruso/zashboard)
+Программа использует [fyne.io/systray](https://github.com/fyne-io/systray) для трея и [yaml.v3](https://github.com/go-yaml/yaml) для YAML. Для окна нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Отдельный профиль хранится в %LOCALAPPDATA%\Mejgorod\WebView2. В старой папке data\window могут остаться личные данные браузера. Не передавайте папку data другим людям. Интерфейс работает на `127.0.0.1`. Для управления ядром доступна панель [zashboard](https://github.com/Zephyruso/zashboard)

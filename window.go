@@ -1,79 +1,105 @@
 package main
 
-// Окно программы - Edge в режиме приложения (--app): отдельное окно без
-// вкладок и адресной строки. Edge есть в любой Windows 10/11.
-
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
-	"golang.org/x/sys/windows/registry"
+	webview "github.com/jchv/go-webview2"
+	"golang.org/x/sys/windows"
 )
 
-func findEdge() string {
-	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
-		k, err := registry.OpenKey(root, `SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe`, registry.QUERY_VALUE)
-		if err == nil {
-			p, _, err := k.GetStringValue("")
-			k.Close()
-			if err == nil && fileExists(p) {
-				return p
-			}
-		}
-	}
-	for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
-		if base := os.Getenv(env); base != "" {
-			p := filepath.Join(base, "Microsoft", "Edge", "Application", "msedge.exe")
-			if fileExists(p) {
-				return p
-			}
-		}
-	}
-	return ""
-}
-
-func (a *App) windowURL() string {
-	return fmt.Sprintf("http://127.0.0.1:%d/#t=%s", a.port, a.token)
-}
-
-// openWindow показывает окно программы. Уже открытое - выводит вперёд,
-// окна от прошлого запуска (у них устаревший токен) закрывает.
+// Keep WebView2 failures outside the VPN process. Only the parent holds
+// the pipe open. EOF closes the window on quit, crash or upgrade.
 func (a *App) openWindow() {
 	a.winMu.Lock()
 	defer a.winMu.Unlock()
-	wins := appWindows()
-	if len(wins) > 0 && (a.winOwned || a.adoptWindows) {
-		a.winOwned = true
-		focusWindow(wins[0])
-		for _, w := range wins[1:] {
-			closeWindow(w)
-		}
-		return
-	}
-	for _, w := range wins {
-		closeWindow(w)
-	}
-	a.winOwned = true
-	url := a.windowURL()
-	if edge := findEdge(); edge != "" {
-		cmd := exec.Command(edge,
-			"--app="+url,
-			"--user-data-dir="+a.paths.WebProfile,
-			"--window-size=1180,800",
-			"--no-first-run",
-			"--no-default-browser-check",
-			"--no-context-menu",
-			"--disable-features=Translate,msEdgeSidebarV2,msUndersideButton",
-		)
-		if err := cmd.Start(); err == nil {
-			go cmd.Wait()
-			go a.tagNewWindows()
+	if a.winInput != nil {
+		if _, err := io.WriteString(a.winInput, "focus\n"); err == nil {
 			return
 		}
+		a.winInput.Close()
+		a.winInput = nil
 	}
-	openURL(url)
+	cmd := exec.Command(a.paths.Exe, "--webview")
+	pipe, err := cmd.StdinPipe()
+	if err != nil {
+		fatalBox("Не удалось создать канал окна")
+		return
+	}
+	if err = cmd.Start(); err != nil {
+		pipe.Close()
+		fatalBox("Не удалось открыть окно Mejgorod")
+		return
+	}
+	a.winInput = pipe
+	fmt.Fprintln(pipe, a.port, a.token)
+	go func() {
+		err := cmd.Wait()
+		a.winMu.Lock()
+		if a.winInput == pipe {
+			a.winInput = nil
+		}
+		a.winMu.Unlock()
+		if err != nil {
+			fatalBox("Не удалось запустить окно Mejgorod. Проверьте установку Microsoft Edge WebView2 Runtime и доступ к локальному профилю.")
+		}
+	}()
+}
+
+func webProfile() (string, error) {
+	base, err := os.UserCacheDir()
+	if err != nil || !filepath.IsAbs(base) {
+		return "", fmt.Errorf("invalid LocalAppData")
+	}
+	return filepath.Join(base, appName, "WebView2"), nil
+}
+
+func runWebView(input io.Reader) error {
+	in := bufio.NewScanner(input)
+	var port int
+	var token string
+	if !in.Scan() {
+		return io.ErrUnexpectedEOF
+	}
+	if n, err := fmt.Sscan(in.Text(), &port, &token); err != nil || n != 2 || port < 1 || port > 65535 || len(token) != 32 || strings.Trim(token, "0123456789abcdef") != "" {
+		return fmt.Errorf("invalid UI endpoint")
+	}
+	profile, err := webProfile()
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(profile, 0700); err != nil {
+		return err
+	}
+	// Do not inherit a browser profile or extension flags from the launcher.
+	os.Unsetenv("WEBVIEW2_USER_DATA_FOLDER")
+	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-extensions --disable-sync")
+	view := webview.NewWithOptions(webview.WebViewOptions{
+		DataPath: profile, AutoFocus: true,
+		WindowOptions: webview.WindowOptions{Title: appName, Width: 1180, Height: 800, Center: true},
+	})
+	if view == nil {
+		return fmt.Errorf("WebView2 unavailable")
+	}
+	hwnd := windows.HWND(uintptr(view.Window()))
+	exe, _ := os.Executable()
+	_ = tagWindow(hwnd, exe)
+	view.Navigate(fmt.Sprintf("http://127.0.0.1:%d/#t=%s", port, token))
+	go func() {
+		for in.Scan() {
+			if in.Text() == "focus" {
+				focusWindow(hwnd)
+			}
+		}
+		closeWindow(hwnd)
+	}()
+	view.Run()
+	return nil
 }
 
 func openURL(url string) {

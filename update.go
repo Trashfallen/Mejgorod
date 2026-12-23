@@ -273,7 +273,7 @@ func (a *App) installAppUpdate() {
 		return
 	}
 
-	args := []string{"--after-update", strconv.Itoa(os.Getpid()), "--token", a.token, "--no-window"}
+	args := []string{"--after-update", strconv.Itoa(os.Getpid())}
 	if st := a.core.Status(); st == stRunning || st == stStarting {
 		args = append(args, "--connect")
 	}

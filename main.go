@@ -19,7 +19,7 @@ import (
 const appName = "Mejgorod"
 
 // appVersion - var, чтобы проверять обновление сборкой с другой версией (-X main.appVersion).
-var appVersion = "0.2.11"
+var appVersion = "0.2.12"
 
 func main() {
 	defer func() {
@@ -31,10 +31,17 @@ func main() {
 	autostart := flag.Bool("autostart", false, "запуск из автозагрузки: без окна")
 	noElevate := flag.Bool("no-elevate", false, "не запрашивать права администратора (отладка)")
 	afterUpdate := flag.Int("after-update", 0, "pid старой копии: дождаться её выхода после обновления")
-	token := flag.String("token", "", "токен окна (перезапуск после обновления)")
+	flag.String("token", "", "совместимость с обновлением из старых версий")
 	noWindow := flag.Bool("no-window", false, "не открывать окно (оно уже открыто)")
 	connect := flag.Bool("connect", false, "подключить VPN после запуска")
+	ui := flag.Bool("webview", false, "окно WebView2")
 	flag.Parse()
+	if *ui {
+		if err := runWebView(os.Stdin); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if *afterUpdate > 0 {
 		waitForExit(*afterUpdate, 30*time.Second)
 	}
@@ -82,12 +89,12 @@ func main() {
 	}
 
 	go cleanupOldExe()
-	app, err := newApp(paths, *token)
+	app, err := newApp(paths, "")
 	if err != nil {
 		fatalBox(err.Error())
 		return
 	}
-	app.adoptWindows = *token != ""
+
 	if err := app.startServer(); err != nil {
 		fatalBox("Не удалось запустить интерфейс:\n" + err.Error())
 		return
@@ -96,7 +103,7 @@ func main() {
 	app.logs.Add("app", "info", fmt.Sprintf("Запуск: автозагрузка=%v, права администратора=%v, сеть=%v, подключаться при запуске=%v",
 		*autostart, isElevated(), networkReady(), *connect || app.settings.Get().ConnectOnLaunch))
 
-	if !*autostart && !*noWindow {
+	if !*autostart && (!*noWindow || *afterUpdate > 0) {
 		go app.openWindow()
 	}
 	app.onLaunch(*connect || app.settings.Get().ConnectOnLaunch)

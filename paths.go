@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-// Paths - всё хранится рядом с exe в папке data (программа переносная).
+// Paths - настройки VPN хранятся рядом с exe в папке data (программа переносная).
 type Paths struct {
 	Exe        string
 	Data       string
@@ -22,7 +22,6 @@ type Paths struct {
 	Servers    string // серверы, добавленные в программе
 	Board      string // выбор в группах сервисов (вкладка «Группы»)
 	Instance   string
-	WebProfile string // профиль Edge для окна программы
 	AppLog     string
 }
 
@@ -48,7 +47,6 @@ func newPaths() (Paths, error) {
 		Servers:    filepath.Join(data, "servers.json"),
 		Board:      filepath.Join(data, "board.json"),
 		Instance:   filepath.Join(data, "instance.json"),
-		WebProfile: filepath.Join(data, "window"),
 		AppLog:     filepath.Join(data, "app.log"),
 	}, nil
 }

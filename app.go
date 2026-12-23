@@ -34,19 +34,16 @@ type App struct {
 	port   int
 	server *http.Server
 
-	mu           sync.Mutex
-	coreVersion  string
-	cfgCache     cfgSnapshot
-	winMu        sync.Mutex
-	winOwned     bool         // окно открыто этим запуском программы
-	adoptWindows bool         // запущены после обновления: открытое окно - наше
-	lastUI       atomic.Int64 // когда окно последний раз спрашивало состояние (unix ns)
-	quitOnce     sync.Once
-	quitFn       func()
+	mu          sync.Mutex
+	coreVersion string
+	cfgCache    cfgSnapshot
+	winMu       sync.Mutex
+	winInput    io.WriteCloser // канал дочернего окна WebView2
+	lastUI      atomic.Int64   // когда окно последний раз спрашивало состояние (unix ns)
+	quitOnce    sync.Once
+	quitFn      func()
 }
 
-// newApp: token задаётся при перезапуске после обновления, чтобы открытое
-// окно продолжило работать; иначе пустой - будет случайный.
 func newApp(p Paths, token string) (*App, error) {
 	if token == "" {
 		token = randomHex(16)

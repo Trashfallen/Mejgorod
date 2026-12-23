@@ -1,21 +1,9 @@
 package main
 
-// Окно программы на панели задач.
-//
-// Окно - это Edge в режиме --app, и Windows по умолчанию прячет его под значок
-// Edge. Назначаем окну свой AppUserModelID и команду перезапуска: у него своя
-// кнопка с иконкой Mejgorod, а закреплённый значок запускает Mejgorod.exe.
-// Заодно следим, чтобы окно было одно: повторное открытие показывает уже
-// открытое, окна от прошлого запуска (с устаревшим токеном) закрываются.
-
 import (
 	"fmt"
-	"path/filepath"
 	"runtime"
-	"strings"
-	"sync"
 	"syscall"
-	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -27,11 +15,9 @@ var (
 	modShell32                      = windows.NewLazySystemDLL("shell32.dll")
 	procSHGetPropertyStoreForWindow = modShell32.NewProc("SHGetPropertyStoreForWindow")
 	modUser32                       = windows.NewLazySystemDLL("user32.dll")
-	procGetWindowTextW              = modUser32.NewProc("GetWindowTextW")
 	procShowWindow                  = modUser32.NewProc("ShowWindow")
 	procSetForegroundWindow         = modUser32.NewProc("SetForegroundWindow")
 	procIsIconic                    = modUser32.NewProc("IsIconic")
-	procIsWindow                    = modUser32.NewProc("IsWindow")
 	procPostMessageW                = modUser32.NewProc("PostMessageW")
 	procAllowSetForegroundWindow    = modUser32.NewProc("AllowSetForegroundWindow")
 )
@@ -91,7 +77,7 @@ func tagWindow(hwnd windows.HWND, exe string) error {
 		}
 		return nil
 	}
-	// команду перезапуска задают до ID: иначе закреплённый значок запустит Edge
+	// команду перезапуска задают до ID: чтобы закрепленный значок запускал основной процесс
 	for _, p := range []struct {
 		pid uint32
 		val string
@@ -109,43 +95,6 @@ func tagWindow(hwnd windows.HWND, exe string) error {
 	return nil
 }
 
-// Поиск окон: EnumWindows с одним callback на процесс (их число ограничено).
-var (
-	enumMu   sync.Mutex
-	enumOut  []windows.HWND
-	enumProc = syscall.NewCallback(func(hwnd windows.HWND, _ uintptr) uintptr {
-		if !windows.IsWindowVisible(hwnd) {
-			return 1
-		}
-		var cls [64]uint16
-		if n, _ := windows.GetClassName(hwnd, &cls[0], int32(len(cls))); windows.UTF16ToString(cls[:n]) != "Chrome_WidgetWin_1" {
-			return 1
-		}
-		var title [128]uint16
-		n, _, _ := procGetWindowTextW.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
-		if windows.UTF16ToString(title[:n]) != appName {
-			return 1
-		}
-		var pid uint32
-		if _, err := windows.GetWindowThreadProcessId(hwnd, &pid); err != nil {
-			return 1
-		}
-		if strings.EqualFold(filepath.Base(processPath(pid)), "msedge.exe") {
-			enumOut = append(enumOut, hwnd)
-		}
-		return 1
-	})
-)
-
-// appWindows - открытые окна программы (Edge с заголовком Mejgorod).
-func appWindows() []windows.HWND {
-	enumMu.Lock()
-	defer enumMu.Unlock()
-	enumOut = nil
-	_ = windows.EnumWindows(enumProc, nil)
-	return append([]windows.HWND(nil), enumOut...)
-}
-
 func focusWindow(hwnd windows.HWND) {
 	if r, _, _ := procIsIconic.Call(uintptr(hwnd)); r != 0 {
 		procShowWindow.Call(uintptr(hwnd), 9) // SW_RESTORE
@@ -157,30 +106,7 @@ func closeWindow(hwnd windows.HWND) {
 	procPostMessageW.Call(uintptr(hwnd), 0x0010, 0, 0) // WM_CLOSE
 }
 
-func isWindow(hwnd windows.HWND) bool {
-	r, _, _ := procIsWindow.Call(uintptr(hwnd))
-	return r != 0
-}
-
 // allowForeground - второй запуск программы разрешает первой вывести окно вперёд.
 func allowForeground() {
 	procAllowSetForegroundWindow.Call(0xFFFFFFFF) // ASFW_ANY
-}
-
-// tagNewWindows ждёт окно, открытое только что, и даёт ему свой значок.
-// Edge может переписать свойства, пока окно создаётся, поэтому метим
-// несколько раз в первые секунды.
-func (a *App) tagNewWindows() {
-	exe := a.paths.Exe
-	tagged := map[windows.HWND]int{}
-	for i := 0; i < 60; i++ {
-		for _, w := range appWindows() {
-			if tagged[w] < 3 && (tagged[w] == 0 || i%5 == 0) {
-				if err := tagWindow(w, exe); err == nil {
-					tagged[w]++
-				}
-			}
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
 }
