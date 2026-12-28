@@ -1,12 +1,12 @@
 # Mejgorod
 
-[English](README.md) | [Скачать для Windows x64](https://github.com/Trashfallen/Mejgorod/releases/latest) | [Что нового в v0.2.12](https://github.com/Trashfallen/Mejgorod/releases/tag/v0.2.12)
+[English](README.md) | [Скачать для Windows x64](https://github.com/Trashfallen/Mejgorod/releases/latest) | [Что нового в v0.2.13](https://github.com/Trashfallen/Mejgorod/releases/tag/v0.2.13)
 
 Mejgorod - VPN-клиент для Windows на ядре [mihomo](https://github.com/MetaCubeX/mihomo). Выберите профиль и сервер на главной, затем включите VPN одной кнопкой. Правила профиля определяют, какие сайты и приложения идут через VPN, а какие напрямую
 
 ## Быстрый старт
 
-1. Скачайте [Mejgorod-0.2.12.zip](https://github.com/Trashfallen/Mejgorod/releases/download/v0.2.12/Mejgorod-0.2.12.zip) и распакуйте всю папку `Mejgorod`. В архиве уже есть ядро и краткая инструкция
+1. Скачайте [Mejgorod-0.2.13.zip](https://github.com/Trashfallen/Mejgorod/releases/download/v0.2.13/Mejgorod-0.2.13.zip) и распакуйте всю папку `Mejgorod`. В архиве уже есть ядро и краткая инструкция
 2. Запустите `Mejgorod.exe` на Windows 10 или 11 x64. Для создания сетевого интерфейса TUN нужны права администратора. Программа запросит их при запуске
 3. На главной откройте список профилей и выберите вариант из раздела "Новый из шаблона". Если у вас есть конфиг mihomo или XKeen, вставьте его на вкладке "Конфиг" и нажмите "Сохранить"
 4. Если в профиле нет серверов, откройте "Серверы" -> "Импорт серверов" и [добавьте серверы](#импорт-серверов). Встроенные шаблоны поставляются без серверов

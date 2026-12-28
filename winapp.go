@@ -22,6 +22,41 @@ var (
 	procAllowSetForegroundWindow    = modUser32.NewProc("AllowSetForegroundWindow")
 )
 
+// styleWindow applies the web UI colors and favicon to the native frame.
+// The returned cleanup runs after the window's message loop exits.
+func styleWindow(hwnd windows.HWND) func() {
+	dwm := windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+	set := func(attr uintptr, value uint32) bool {
+		hr, _, _ := dwm.Call(uintptr(hwnd), attr, uintptr(unsafe.Pointer(&value)), unsafe.Sizeof(value))
+		return hr == 0
+	}
+	if !set(20, 1) { // DWMWA_USE_IMMERSIVE_DARK_MODE
+		set(19, 1) // earlier Windows 10 builds
+	}
+	// Windows 11 accepts explicit COLORREF values (0x00BBGGRR).
+	set(35, 0x15100d) // DWMWA_CAPTION_COLOR, --bg
+	set(36, 0xf0eae6) // DWMWA_TEXT_COLOR, --text
+
+	metrics := modUser32.NewProc("GetSystemMetrics")
+	create := modUser32.NewProc("CreateIconFromResourceEx")
+	send := modUser32.NewProc("SendMessageW")
+	var icons []uintptr
+	for kind, metric := range []uintptr{49, 11} { // ICON_SMALL, ICON_BIG: SM_CXSMICON, SM_CXICON
+		size, _, _ := metrics.Call(metric)
+		handle, _, _ := create.Call(uintptr(unsafe.Pointer(&faviconPNG[0])), uintptr(len(faviconPNG)), 1, 0x00030000, size, size, 0)
+		if handle != 0 {
+			send.Call(uintptr(hwnd), 0x0080, uintptr(kind), handle) // WM_SETICON
+			icons = append(icons, handle)
+		}
+	}
+	return func() {
+		destroy := modUser32.NewProc("DestroyIcon")
+		for _, handle := range icons {
+			destroy.Call(handle)
+		}
+	}
+}
+
 type propertyKey struct {
 	fmtid windows.GUID
 	pid   uint32

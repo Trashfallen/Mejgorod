@@ -87,6 +87,8 @@ func runWebView(input io.Reader) error {
 		return fmt.Errorf("WebView2 unavailable")
 	}
 	hwnd := windows.HWND(uintptr(view.Window()))
+	releaseIcons := styleWindow(hwnd)
+	defer releaseIcons()
 	exe, _ := os.Executable()
 	_ = tagWindow(hwnd, exe)
 	view.Navigate(fmt.Sprintf("http://127.0.0.1:%d/#t=%s", port, token))
