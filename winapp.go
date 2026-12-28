@@ -22,20 +22,30 @@ var (
 	procAllowSetForegroundWindow    = modUser32.NewProc("AllowSetForegroundWindow")
 )
 
-// styleWindow applies the web UI colors and favicon to the native frame.
-// The returned cleanup runs after the window's message loop exits.
-func styleWindow(hwnd windows.HWND) func() {
+// CSS uses #RRGGBB while Windows COLORREF uses 0x00BBGGRR.
+func captionColor(rgb uint32) uint32 {
+	return (rgb&0xff)<<16 | rgb&0xff00 | (rgb>>16)&0xff
+}
+
+func setCaptionTheme(hwnd windows.HWND, dark bool, bg, text uint32) {
 	dwm := windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 	set := func(attr uintptr, value uint32) bool {
 		hr, _, _ := dwm.Call(uintptr(hwnd), attr, uintptr(unsafe.Pointer(&value)), unsafe.Sizeof(value))
 		return hr == 0
 	}
-	if !set(20, 1) { // DWMWA_USE_IMMERSIVE_DARK_MODE
-		set(19, 1) // earlier Windows 10 builds
+	var mode uint32
+	if dark {
+		mode = 1
 	}
-	// Windows 11 accepts explicit COLORREF values (0x00BBGGRR).
-	set(35, 0x15100d) // DWMWA_CAPTION_COLOR, --bg
-	set(36, 0xf0eae6) // DWMWA_TEXT_COLOR, --text
+	if !set(20, mode) { // DWMWA_USE_IMMERSIVE_DARK_MODE
+		set(19, mode) // earlier Windows 10 builds
+	}
+	set(35, captionColor(bg))   // DWMWA_CAPTION_COLOR
+	set(36, captionColor(text)) // DWMWA_TEXT_COLOR
+}
+
+// Release the icons after the window's message loop exits.
+func setWindowIcons(hwnd windows.HWND) func() {
 
 	metrics := modUser32.NewProc("GetSystemMetrics")
 	create := modUser32.NewProc("CreateIconFromResourceEx")

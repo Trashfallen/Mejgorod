@@ -37,7 +37,7 @@ func (a *App) openWindow() {
 		return
 	}
 	a.winInput = pipe
-	fmt.Fprintln(pipe, a.port, a.token)
+	fmt.Fprintln(pipe, a.port, a.token, a.settings.Get().Theme)
 	go func() {
 		err := cmd.Wait()
 		a.winMu.Lock()
@@ -62,12 +62,15 @@ func webProfile() (string, error) {
 func runWebView(input io.Reader) error {
 	in := bufio.NewScanner(input)
 	var port int
-	var token string
+	var token, theme string
 	if !in.Scan() {
 		return io.ErrUnexpectedEOF
 	}
-	if n, err := fmt.Sscan(in.Text(), &port, &token); err != nil || n != 2 || port < 1 || port > 65535 || len(token) != 32 || strings.Trim(token, "0123456789abcdef") != "" {
+	if n, err := fmt.Sscan(in.Text(), &port, &token, &theme); err != nil || n != 3 || port < 1 || port > 65535 || len(token) != 32 || strings.Trim(token, "0123456789abcdef") != "" {
 		return fmt.Errorf("invalid UI endpoint")
+	}
+	if theme != "light" && theme != "dark" && theme != "auto" {
+		return fmt.Errorf("invalid UI theme")
 	}
 	profile, err := webProfile()
 	if err != nil {
@@ -87,11 +90,16 @@ func runWebView(input io.Reader) error {
 		return fmt.Errorf("WebView2 unavailable")
 	}
 	hwnd := windows.HWND(uintptr(view.Window()))
-	releaseIcons := styleWindow(hwnd)
+	if err := view.Bind("mejSetCaption", func(dark bool, bg, text uint32) {
+		setCaptionTheme(hwnd, dark, bg, text)
+	}); err != nil {
+		return err
+	}
+	releaseIcons := setWindowIcons(hwnd)
 	defer releaseIcons()
 	exe, _ := os.Executable()
 	_ = tagWindow(hwnd, exe)
-	view.Navigate(fmt.Sprintf("http://127.0.0.1:%d/#t=%s", port, token))
+	view.Navigate(fmt.Sprintf("http://127.0.0.1:%d/#t=%s&theme=%s", port, token, theme))
 	go func() {
 		for in.Scan() {
 			if in.Text() == "focus" {
